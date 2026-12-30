@@ -1,4 +1,4 @@
-name: Build Signed APK & Windows EXE (Maha AI STUDIO)
+name: Build & Auto-Update Signed APK + Windows EXE
 
 on:
   push:
@@ -28,6 +28,12 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
+      - name: Ensure capacitor.config.json Exists
+        run: |
+          if [ ! -f "capacitor.config.json" ]; then
+            echo "ewogICJhcHBJZCI6ICJjb20ubWFoYWFpcHJvc3R1ZGlvLmFwcCIsCiAgImFwcE5hbWUiOiAiTWFoYSBBSSBTVFVESU8iLAogICJ3ZWJEaXIiOiAid3d3IiwKICAiYmFja2dyb3VuZENvbG9yIjogIiMwNzA4MGQiLAogICJzZXJ2ZXIiOiB7CiAgICAidXJsIjogImh0dHBzOi8vbWFoYWFpcHJvc3R1ZGlvLnZlcmNlbC5hcHAiLAogICAgImNsZWFydGV4dCI6IGZhbHNlLAogICAgImFsbG93TmF2aWdhdGlvbiI6IFsKICAgICAgIm1haGFhaXByb3N0dWRpby52ZXJjZWwuYXBwIiwKICAgICAgIioudmVyY2VsLmFwcCIsCiAgICAgICIqLmdvb2dsZWFwaXMuY29tIiwKICAgICAgIiouZmlyZWJhc2VhcHAuY29tIgogICAgXQogIH0sCiAgImFuZHJvaWQiOiB7CiAgICAiYWxsb3dNaXhlZENvbnRlbnQiOiB0cnVlLAogICAgImJhY2tncm91bmRDb2xvciI6ICIjMDcwODBkIgogIH0KfQo=" | base64 -d > capacitor.config.json
+          fi
+
       - name: Prepare Web Assets (www)
         run: |
           mkdir -p www assets
@@ -48,11 +54,43 @@ jobs:
             npx @capacitor/assets generate --android --iconBackgroundColor '#07080d' --splashBackgroundColor '#07080d' || true
           fi
 
-      - name: Set App Version in build.gradle
+      - name: Inject In-App Auto-Updater & Permissions
         run: |
-          APP_VERSION=$(node -p "require('./package.json').version || '3.1.0'")
+          JAVA_DIR="android/app/src/main/java/com/mahaaiprostudio/app"
+          mkdir -p "$JAVA_DIR"
+
+          if [ -f "android-overrides/MainActivity.java" ] && [ -f "android-overrides/AppUpdater.java" ]; then
+            cp android-overrides/MainActivity.java "$JAVA_DIR/MainActivity.java"
+            cp android-overrides/AppUpdater.java "$JAVA_DIR/AppUpdater.java"
+          else
+            echo "cGFja2FnZSBjb20ubWFoYWFpcHJvc3R1ZGlvLmFwcDsKCmltcG9ydCBhbmRyb2lkLm9zLkJ1bmRsZTsKaW1wb3J0IGNvbS5nZXRjYXBhY2l0b3IuQnJpZGdlQWN0aXZpdHk7CgpwdWJsaWMgY2xhc3MgTWFpbkFjdGl2aXR5IGV4dGVuZHMgQnJpZGdlQWN0aXZpdHkgewogICAgQE92ZXJyaWRlCiAgICBwcm90ZWN0ZWQgdm9pZCBvbkNyZWF0ZShCdW5kbGUgc2F2ZWRJbnN0YW5jZVN0YXRlKSB7CiAgICAgICAgc3VwZXIub25DcmVhdGUoc2F2ZWRJbnN0YW5jZVN0YXRlKTsKICAgICAgICBBcHBVcGRhdGVyLmNoZWNrRm9yVXBkYXRlKHRoaXMpOwogICAgfQp9Cg==" | base64 -d > "$JAVA_DIR/MainActivity.java"
+            echo "cGFja2FnZSBjb20ubWFoYWFpcHJvc3R1ZGlvLmFwcDsKCmltcG9ydCBhbmRyb2lkLmFwcC5BY3Rpdml0eTsKaW1wb3J0IGFuZHJvaWQuYXBwLkFsZXJ0RGlhbG9nOwppbXBvcnQgYW5kcm9pZC5hcHAuUHJvZ3Jlc3NEaWFsb2c7CmltcG9ydCBhbmRyb2lkLmNvbnRlbnQuSW50ZW50OwppbXBvcnQgYW5kcm9pZC5jb250ZW50LnBtLlBhY2thZ2VJbmZvOwppbXBvcnQgYW5kcm9pZC5uZXQuVXJpOwppbXBvcnQgYW5kcm9pZC5vcy5CdWlsZDsKaW1wb3J0IGFuZHJvaWQucHJvdmlkZXIuU2V0dGluZ3M7CmltcG9ydCBhbmRyb2lkLndpZGdldC5Ub2FzdDsKCmltcG9ydCBhbmRyb2lkeC5jb3JlLmNvbnRlbnQuRmlsZVByb3ZpZGVyOwoKaW1wb3J0IG9yZy5qc29uLkpTT05PYmplY3Q7CgppbXBvcnQgamF2YS5pby5CdWZmZXJlZFJlYWRlcjsKaW1wb3J0IGphdmEuaW8uRmlsZTsKaW1wb3J0IGphdmEuaW8uRmlsZU91dHB1dFN0cmVhbTsKaW1wb3J0IGphdmEuaW8uSW5wdXRTdHJlYW07CmltcG9ydCBqYXZhLmlvLklucHV0U3RyZWFtUmVhZGVyOwppbXBvcnQgamF2YS5uZXQuSHR0cFVSTENvbm5lY3Rpb247CmltcG9ydCBqYXZhLm5ldC5VUkw7CmltcG9ydCBqYXZhLnV0aWwuY29uY3VycmVudC5FeGVjdXRvcnM7CgpwdWJsaWMgY2xhc3MgQXBwVXBkYXRlciB7CiAgICBwcml2YXRlIHN0YXRpYyBmaW5hbCBTdHJpbmcgVkVSU0lPTl9KU09OX1VSTCA9CiAgICAgICAgICAgICJodHRwczovL2dpdGh1Yi5jb20vYW5raXRzaGFybWExNDMvTWFoYXNBaVByb1N0dWRpby9yZWxlYXNlcy9kb3dubG9hZC9sYXRlc3QvdmVyc2lvbi5qc29uIjsKCiAgICBwdWJsaWMgc3RhdGljIHZvaWQgY2hlY2tGb3JVcGRhdGUoZmluYWwgQWN0aXZpdHkgYWN0aXZpdHkpIHsKICAgICAgICBFeGVjdXRvcnMubmV3U2luZ2xlVGhyZWFkRXhlY3V0b3IoKS5leGVjdXRlKCgpIC0+IHsKICAgICAgICAgICAgdHJ5IHsKICAgICAgICAgICAgICAgIFVSTCB1cmwgPSBuZXcgVVJMKFZFUlNJT05fSlNPTl9VUkwgKyAiP3Q9IiArIFN5c3RlbS5jdXJyZW50VGltZU1pbGxpcygpKTsKICAgICAgICAgICAgICAgIEh0dHBVUkxDb25uZWN0aW9uIGNvbm4gPSAoSHR0cFVSTENvbm5lY3Rpb24pIHVybC5vcGVuQ29ubmVjdGlvbigpOwogICAgICAgICAgICAgICAgY29ubi5zZXRJbnN0YW5jZUZvbGxvd1JlZGlyZWN0cyh0cnVlKTsKICAgICAgICAgICAgICAgIGNvbm4uc2V0Q29ubmVjdFRpbWVvdXQoODAwMCk7CiAgICAgICAgICAgICAgICBjb25uLnNldFJlYWRUaW1lb3V0KDgwMDApOwogICAgICAgICAgICAgICAgY29ubi5zZXRSZXF1ZXN0UHJvcGVydHkoIkNhY2hlLUNvbnRyb2wiLCAibm8tY2FjaGUiKTsKCiAgICAgICAgICAgICAgICBpZiAoY29ubi5nZXRSZXNwb25zZUNvZGUoKSAhPSAyMDApIHsKICAgICAgICAgICAgICAgICAgICByZXR1cm47CiAgICAgICAgICAgICAgICB9CgogICAgICAgICAgICAgICAgQnVmZmVyZWRSZWFkZXIgcmVhZGVyID0gbmV3IEJ1ZmZlcmVkUmVhZGVyKG5ldyBJbnB1dFN0cmVhbVJlYWRlcihjb25uLmdldElucHV0U3RyZWFtKCkpKTsKICAgICAgICAgICAgICAgIFN0cmluZ0J1aWxkZXIgc2IgPSBuZXcgU3RyaW5nQnVpbGRlcigpOwogICAgICAgICAgICAgICAgU3RyaW5nIGxpbmU7CiAgICAgICAgICAgICAgICB3aGlsZSAoKGxpbmUgPSByZWFkZXIucmVhZExpbmUoKSkgIT0gbnVsbCkgewogICAgICAgICAgICAgICAgICAgIHNiLmFwcGVuZChsaW5lKTsKICAgICAgICAgICAgICAgIH0KICAgICAgICAgICAgICAgIHJlYWRlci5jbG9zZSgpOwoKICAgICAgICAgICAgICAgIEpTT05PYmplY3QganNvbiA9IG5ldyBKU09OT2JqZWN0KHNiLnRvU3RyaW5nKCkpOwogICAgICAgICAgICAgICAgbG9uZyByZW1vdGVWZXJzaW9uQ29kZSA9IGpzb24ub3B0TG9uZygidmVyc2lvbkNvZGUiLCAwKTsKICAgICAgICAgICAgICAgIFN0cmluZyByZW1vdGVWZXJzaW9uTmFtZSA9IGpzb24ub3B0U3RyaW5nKCJ2ZXJzaW9uTmFtZSIsICJOZXciKTsKICAgICAgICAgICAgICAgIFN0cmluZyBhcGtVcmwgPSBqc29uLm9wdFN0cmluZygiYXBrVXJsIiwgIiIpOwoKICAgICAgICAgICAgICAgIFBhY2thZ2VJbmZvIHBJbmZvID0gYWN0aXZpdHkuZ2V0UGFja2FnZU1hbmFnZXIoKQogICAgICAgICAgICAgICAgICAgICAgICAuZ2V0UGFja2FnZUluZm8oYWN0aXZpdHkuZ2V0UGFja2FnZU5hbWUoKSwgMCk7CiAgICAgICAgICAgICAgICBsb25nIGN1cnJlbnRWZXJzaW9uQ29kZSA9IEJ1aWxkLlZFUlNJT04uU0RLX0lOVCA+PSBCdWlsZC5WRVJTSU9OX0NPREVTLlAKICAgICAgICAgICAgICAgICAgICAgICAgPyBwSW5mby5nZXRMb25nVmVyc2lvbkNvZGUoKQogICAgICAgICAgICAgICAgICAgICAgICA6IHBJbmZvLnZlcnNpb25Db2RlOwoKICAgICAgICAgICAgICAgIGlmIChyZW1vdGVWZXJzaW9uQ29kZSA+IGN1cnJlbnRWZXJzaW9uQ29kZSAmJiAhYXBrVXJsLmlzRW1wdHkoKSkgewogICAgICAgICAgICAgICAgICAgIGFjdGl2aXR5LnJ1bk9uVWlUaHJlYWQoKCkgLT4gc2hvd1VwZGF0ZURpYWxvZyhhY3Rpdml0eSwgcmVtb3RlVmVyc2lvbk5hbWUsIGFwa1VybCkpOwogICAgICAgICAgICAgICAgfQogICAgICAgICAgICB9IGNhdGNoIChFeGNlcHRpb24gaWdub3JlZCkgewogICAgICAgICAgICAgICAgLy8gT2ZmbGluZSBvciBuZXR3b3JrIGlzc3VlOiBjb250aW51ZSBvcGVuaW5nIGFwcCBub3JtYWxseQogICAgICAgICAgICB9CiAgICAgICAgfSk7CiAgICB9CgogICAgcHJpdmF0ZSBzdGF0aWMgdm9pZCBzaG93VXBkYXRlRGlhbG9nKGZpbmFsIEFjdGl2aXR5IGFjdGl2aXR5LCBTdHJpbmcgdmVyc2lvbk5hbWUsIGZpbmFsIFN0cmluZyBhcGtVcmwpIHsKICAgICAgICBpZiAoYWN0aXZpdHkuaXNGaW5pc2hpbmcoKSkgcmV0dXJuOwoKICAgICAgICBuZXcgQWxlcnREaWFsb2cuQnVpbGRlcihhY3Rpdml0eSkKICAgICAgICAgICAgICAgIC5zZXRUaXRsZSgiVXBkYXRlIEF2YWlsYWJsZSIpCiAgICAgICAgICAgICAgICAuc2V0TWVzc2FnZSgiTWFoYSBBSSBTVFVESU8ga2EgbmF5YSB2ZXJzaW9uICh2IiArIHZlcnNpb25OYW1lICsgIikgYXZhaWxhYmxlIGhhaS4gQWJoaSB1cGRhdGUga2FyZWluPyIpCiAgICAgICAgICAgICAgICAuc2V0Q2FuY2VsYWJsZShmYWxzZSkKICAgICAgICAgICAgICAgIC5zZXRQb3NpdGl2ZUJ1dHRvbigiVXBkYXRlIE5vdyIsIChkaWFsb2csIHdoaWNoKSAtPiBkb3dubG9hZEFuZEluc3RhbGwoYWN0aXZpdHksIGFwa1VybCkpCiAgICAgICAgICAgICAgICAuc2V0TmVnYXRpdmVCdXR0b24oIkxhdGVyIiwgbnVsbCkKICAgICAgICAgICAgICAgIC5zaG93KCk7CiAgICB9CgogICAgQFN1cHByZXNzV2FybmluZ3MoImRlcHJlY2F0aW9uIikKICAgIHByaXZhdGUgc3RhdGljIHZvaWQgZG93bmxvYWRBbmRJbnN0YWxsKGZpbmFsIEFjdGl2aXR5IGFjdGl2aXR5LCBmaW5hbCBTdHJpbmcgYXBrVXJsKSB7CiAgICAgICAgaWYgKEJ1aWxkLlZFUlNJT04uU0RLX0lOVCA+PSBCdWlsZC5WRVJTSU9OX0NPREVTLk8gJiYKICAgICAgICAgICAgICAgICFhY3Rpdml0eS5nZXRQYWNrYWdlTWFuYWdlcigpLmNhblJlcXVlc3RQYWNrYWdlSW5zdGFsbHMoKSkgewogICAgICAgICAgICBUb2FzdC5tYWtlVGV4dChhY3Rpdml0eSwgIlBsZWFzZSBhbGxvdyAnSW5zdGFsbCB1bmtub3duIGFwcHMnIGZvciBNYWhhIEFJIFNUVURJTyIsIFRvYXN0LkxFTkdUSF9MT05HKS5zaG93KCk7CiAgICAgICAgICAgIEludGVudCBzZXR0aW5nc0ludGVudCA9IG5ldyBJbnRlbnQoU2V0dGluZ3MuQUNUSU9OX01BTkFHRV9VTktOT1dOX0FQUF9TT1VSQ0VTLAogICAgICAgICAgICAgICAgICAgIFVyaS5wYXJzZSgicGFja2FnZToiICsgYWN0aXZpdHkuZ2V0UGFja2FnZU5hbWUoKSkpOwogICAgICAgICAgICBhY3Rpdml0eS5zdGFydEFjdGl2aXR5KHNldHRpbmdzSW50ZW50KTsKICAgICAgICAgICAgcmV0dXJuOwogICAgICAgIH0KCiAgICAgICAgZmluYWwgUHJvZ3Jlc3NEaWFsb2cgcHJvZ3Jlc3MgPSBuZXcgUHJvZ3Jlc3NEaWFsb2coYWN0aXZpdHkpOwogICAgICAgIHByb2dyZXNzLnNldE1lc3NhZ2UoIkRvd25sb2FkaW5nIHVwZGF0ZS4uLiIpOwogICAgICAgIHByb2dyZXNzLnNldFByb2dyZXNzU3R5bGUoUHJvZ3Jlc3NEaWFsb2cuU1RZTEVfSE9SSVpPTlRBTCk7CiAgICAgICAgcHJvZ3Jlc3Muc2V0SW5kZXRlcm1pbmF0ZShmYWxzZSk7CiAgICAgICAgcHJvZ3Jlc3Muc2V0TWF4KDEwMCk7CiAgICAgICAgcHJvZ3Jlc3Muc2V0Q2FuY2VsYWJsZShmYWxzZSk7CiAgICAgICAgcHJvZ3Jlc3Muc2hvdygpOwoKICAgICAgICBFeGVjdXRvcnMubmV3U2luZ2xlVGhyZWFkRXhlY3V0b3IoKS5leGVjdXRlKCgpIC0+IHsKICAgICAgICAgICAgdHJ5IHsKICAgICAgICAgICAgICAgIFVSTCB1cmwgPSBuZXcgVVJMKGFwa1VybCArICI/dD0iICsgU3lzdGVtLmN1cnJlbnRUaW1lTWlsbGlzKCkpOwogICAgICAgICAgICAgICAgSHR0cFVSTENvbm5lY3Rpb24gY29ubiA9IChIdHRwVVJMQ29ubmVjdGlvbikgdXJsLm9wZW5Db25uZWN0aW9uKCk7CiAgICAgICAgICAgICAgICBjb25uLnNldEluc3RhbmNlRm9sbG93UmVkaXJlY3RzKHRydWUpOwogICAgICAgICAgICAgICAgY29ubi5zZXRDb25uZWN0VGltZW91dCgxNTAwMCk7CiAgICAgICAgICAgICAgICBjb25uLnNldFJlYWRUaW1lb3V0KDMwMDAwKTsKCiAgICAgICAgICAgICAgICBpbnQgZmlsZUxlbmd0aCA9IGNvbm4uZ2V0Q29udGVudExlbmd0aCgpOwogICAgICAgICAgICAgICAgRmlsZSBhcGtGaWxlID0gbmV3IEZpbGUoYWN0aXZpdHkuZ2V0Q2FjaGVEaXIoKSwgIk1haGFBaVByb1N0dWRpby5hcGsiKTsKICAgICAgICAgICAgICAgIGlmIChhcGtGaWxlLmV4aXN0cygpKSB7CiAgICAgICAgICAgICAgICAgICAgYXBrRmlsZS5kZWxldGUoKTsKICAgICAgICAgICAgICAgIH0KCiAgICAgICAgICAgICAgICBJbnB1dFN0cmVhbSBpbnB1dCA9IGNvbm4uZ2V0SW5wdXRTdHJlYW0oKTsKICAgICAgICAgICAgICAgIEZpbGVPdXRwdXRTdHJlYW0gb3V0cHV0ID0gbmV3IEZpbGVPdXRwdXRTdHJlYW0oYXBrRmlsZSk7CiAgICAgICAgICAgICAgICBieXRlW10gYnVmZmVyID0gbmV3IGJ5dGVbODE5Ml07CiAgICAgICAgICAgICAgICBsb25nIHRvdGFsID0gMDsKICAgICAgICAgICAgICAgIGludCBjb3VudDsKICAgICAgICAgICAgICAgIHdoaWxlICgoY291bnQgPSBpbnB1dC5yZWFkKGJ1ZmZlcikpICE9IC0xKSB7CiAgICAgICAgICAgICAgICAgICAgdG90YWwgKz0gY291bnQ7CiAgICAgICAgICAgICAgICAgICAgb3V0cHV0LndyaXRlKGJ1ZmZlciwgMCwgY291bnQpOwogICAgICAgICAgICAgICAgICAgIGlmIChmaWxlTGVuZ3RoID4gMCkgewogICAgICAgICAgICAgICAgICAgICAgICBmaW5hbCBpbnQgcGN0ID0gKGludCkgKHRvdGFsICogMTAwIC8gZmlsZUxlbmd0aCk7CiAgICAgICAgICAgICAgICAgICAgICAgIGFjdGl2aXR5LnJ1bk9uVWlUaHJlYWQoKCkgLT4gcHJvZ3Jlc3Muc2V0UHJvZ3Jlc3MocGN0KSk7CiAgICAgICAgICAgICAgICAgICAgfQogICAgICAgICAgICAgICAgfQogICAgICAgICAgICAgICAgb3V0cHV0LmZsdXNoKCk7CiAgICAgICAgICAgICAgICBvdXRwdXQuY2xvc2UoKTsKICAgICAgICAgICAgICAgIGlucHV0LmNsb3NlKCk7CgogICAgICAgICAgICAgICAgYWN0aXZpdHkucnVuT25VaVRocmVhZCgoKSAtPiB7CiAgICAgICAgICAgICAgICAgICAgcHJvZ3Jlc3MuZGlzbWlzcygpOwogICAgICAgICAgICAgICAgICAgIFVyaSBhcGtVcmkgPSBGaWxlUHJvdmlkZXIuZ2V0VXJpRm9yRmlsZSgKICAgICAgICAgICAgICAgICAgICAgICAgICAgIGFjdGl2aXR5LAogICAgICAgICAgICAgICAgICAgICAgICAgICAgYWN0aXZpdHkuZ2V0UGFja2FnZU5hbWUoKSArICIuZmlsZXByb3ZpZGVyIiwKICAgICAgICAgICAgICAgICAgICAgICAgICAgIGFwa0ZpbGUKICAgICAgICAgICAgICAgICAgICApOwogICAgICAgICAgICAgICAgICAgIEludGVudCBpbnN0YWxsSW50ZW50ID0gbmV3IEludGVudChJbnRlbnQuQUNUSU9OX1ZJRVcpOwogICAgICAgICAgICAgICAgICAgIGluc3RhbGxJbnRlbnQuc2V0RGF0YUFuZFR5cGUoYXBrVXJpLCAiYXBwbGljYXRpb24vdm5kLmFuZHJvaWQucGFja2FnZS1hcmNoaXZlIik7CiAgICAgICAgICAgICAgICAgICAgaW5zdGFsbEludGVudC5hZGRGbGFncyhJbnRlbnQuRkxBR19HUkFOVF9SRUFEX1VSSV9QRVJNSVNTSU9OIHwgSW50ZW50LkZMQUdfQUNUSVZJVFlfTkVXX1RBU0spOwogICAgICAgICAgICAgICAgICAgIGFjdGl2aXR5LnN0YXJ0QWN0aXZpdHkoaW5zdGFsbEludGVudCk7CiAgICAgICAgICAgICAgICB9KTsKICAgICAgICAgICAgfSBjYXRjaCAoRXhjZXB0aW9uIGUpIHsKICAgICAgICAgICAgICAgIGFjdGl2aXR5LnJ1bk9uVWlUaHJlYWQoKCkgLT4gewogICAgICAgICAgICAgICAgICAgIHByb2dyZXNzLmRpc21pc3MoKTsKICAgICAgICAgICAgICAgICAgICBUb2FzdC5tYWtlVGV4dChhY3Rpdml0eSwgIlVwZGF0ZSBkb3dubG9hZCBmYWlsZWQuIFBsZWFzZSB0cnkgYWdhaW4uIiwgVG9hc3QuTEVOR1RIX0xPTkcpLnNob3coKTsKICAgICAgICAgICAgICAgIH0pOwogICAgICAgICAgICB9CiAgICAgICAgfSk7CiAgICB9Cn0K" | base64 -d > "$JAVA_DIR/AppUpdater.java"
+          fi
+
+          node -e '
+            const fs = require("fs");
+            const mf = "android/app/src/main/AndroidManifest.xml";
+            let m = fs.readFileSync(mf, "utf8");
+            if (!m.includes("REQUEST_INSTALL_PACKAGES")) {
+              m = m.replace("</manifest>", "    <uses-permission android:name=\"android.permission.REQUEST_INSTALL_PACKAGES\" />\n</manifest>");
+              fs.writeFileSync(mf, m);
+            }
+            const fp = "android/app/src/main/res/xml/file_paths.xml";
+            if (fs.existsSync(fp)) {
+              let p = fs.readFileSync(fp, "utf8");
+              if (!p.includes("cache-path")) {
+                p = p.replace("</paths>", "    <cache-path name=\"apk_updates\" path=\".\" />\n</paths>");
+                fs.writeFileSync(fp, p);
+              }
+            }
+          '
+
+      - name: Set Auto-Increment Version in build.gradle
+        run: |
+          BASE_VER=$(node -p "(require('./package.json').version || '3.1.0').split('.').slice(0,2).join('.')")
+          FULL_VER="${BASE_VER}.${{ github.run_number }}"
           sed -i "s/versionCode [0-9]*/versionCode ${{ github.run_number }}/" android/app/build.gradle
-          sed -i "s/versionName \".*\"/versionName \"${APP_VERSION}\"/" android/app/build.gradle
+          sed -i "s/versionName \".*\"/versionName \"${FULL_VER}\"/" android/app/build.gradle
 
       - name: Build Unsigned Release APK
         working-directory: android
@@ -90,14 +128,12 @@ jobs:
             echo "KS_KEY_PASS=mahaai1234" >> $GITHUB_ENV
           fi
 
-      - name: Zipalign & Sign Release APK
+      - name: Zipalign & Sign Release APK (Fixed Filename)
         run: |
           BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
-          echo "Using Android Build Tools: $BUILD_TOOLS"
-
           UNSIGNED_APK="android/app/build/outputs/apk/release/app-release-unsigned.apk"
           ALIGNED_APK="MahaAiProStudio-aligned.apk"
-          SIGNED_APK="MahaAiProStudio-signed.apk"
+          SIGNED_APK="MahaAiProStudio.apk"
 
           "$BUILD_TOOLS/zipalign" -v -p 4 "$UNSIGNED_APK" "$ALIGNED_APK"
           "$BUILD_TOOLS/apksigner" sign \
@@ -110,15 +146,15 @@ jobs:
 
           "$BUILD_TOOLS/apksigner" verify --verbose "$SIGNED_APK"
 
-      - name: Upload Signed APK Artifact
+      - name: Upload Fixed-Name Signed APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MahaAiProStudio-Signed-APK
-          path: MahaAiProStudio-signed.apk
+          name: MahaAiProStudio-APK
+          path: MahaAiProStudio.apk
           retention-days: 30
 
   build-windows-exe:
-    name: Windows EXE (Installer + Portable)
+    name: Windows EXE (Fixed Filenames + Auto-Updater)
     runs-on: windows-latest
 
     steps:
@@ -130,16 +166,70 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Install Electron & Build Windows EXE
+      - name: Ensure Electron Files & Build Windows EXE
         shell: pwsh
+        env:
+          RUN_NUM: ${{ github.run_number }}
+          MAIN_CJS_B64: "Y29uc3QgeyBhcHAsIEJyb3dzZXJXaW5kb3csIGRpYWxvZywgc2hlbGwgfSA9IHJlcXVpcmUoJ2VsZWN0cm9uJyk7CmNvbnN0IHsgc3Bhd24gfSA9IHJlcXVpcmUoJ2NoaWxkX3Byb2Nlc3MnKTsKY29uc3QgZnMgPSByZXF1aXJlKCdmcycpOwpjb25zdCBvcyA9IHJlcXVpcmUoJ29zJyk7CmNvbnN0IHBhdGggPSByZXF1aXJlKCdwYXRoJyk7Cgpjb25zdCBMSVZFX1VSTCA9ICdodHRwczovL21haGFhaXByb3N0dWRpby52ZXJjZWwuYXBwJzsKY29uc3QgVkVSU0lPTl9KU09OX1VSTCA9CiAgJ2h0dHBzOi8vZ2l0aHViLmNvbS9hbmtpdHNoYXJtYTE0My9NYWhhc0FpUHJvU3R1ZGlvL3JlbGVhc2VzL2Rvd25sb2FkL2xhdGVzdC92ZXJzaW9uLmpzb24nOwoKZnVuY3Rpb24gZ2V0TG9jYWxCdWlsZEluZm8oKSB7CiAgdHJ5IHsKICAgIGNvbnN0IHJhdyA9IGZzLnJlYWRGaWxlU3luYyhwYXRoLmpvaW4oX19kaXJuYW1lLCAnYnVpbGQtaW5mby5qc29uJyksICd1dGY4Jyk7CiAgICByZXR1cm4gSlNPTi5wYXJzZShyYXcpOwogIH0gY2F0Y2ggewogICAgcmV0dXJuIHsgdmVyc2lvbkNvZGU6IDAsIHZlcnNpb25OYW1lOiAnMy4xLjAnIH07CiAgfQp9Cgphc3luYyBmdW5jdGlvbiBjaGVja0ZvcldpbmRvd3NVcGRhdGUod2luKSB7CiAgdHJ5IHsKICAgIGNvbnN0IHJlcyA9IGF3YWl0IGZldGNoKGAke1ZFUlNJT05fSlNPTl9VUkx9P3Q9JHtEYXRlLm5vdygpfWAsIHsKICAgICAgaGVhZGVyczogeyAnQ2FjaGUtQ29udHJvbCc6ICduby1jYWNoZScgfQogICAgfSk7CiAgICBpZiAoIXJlcy5vaykgcmV0dXJuOwogICAgY29uc3QgcmVtb3RlID0gYXdhaXQgcmVzLmpzb24oKTsKICAgIGNvbnN0IGxvY2FsID0gZ2V0TG9jYWxCdWlsZEluZm8oKTsKCiAgICBpZiAoTnVtYmVyKHJlbW90ZS52ZXJzaW9uQ29kZSkgPiBOdW1iZXIobG9jYWwudmVyc2lvbkNvZGUpICYmIHJlbW90ZS5leGVVcmwpIHsKICAgICAgY29uc3QgeyByZXNwb25zZSB9ID0gYXdhaXQgZGlhbG9nLnNob3dNZXNzYWdlQm94KHdpbiwgewogICAgICAgIHR5cGU6ICdpbmZvJywKICAgICAgICBidXR0b25zOiBbJ1VwZGF0ZSBOb3cnLCAnTGF0ZXInXSwKICAgICAgICBkZWZhdWx0SWQ6IDAsCiAgICAgICAgY2FuY2VsSWQ6IDEsCiAgICAgICAgdGl0bGU6ICdVcGRhdGUgQXZhaWxhYmxlJywKICAgICAgICBtZXNzYWdlOiBgTWFoYSBBSSBTVFVESU8ga2EgbmF5YSB2ZXJzaW9uICh2JHtyZW1vdGUudmVyc2lvbk5hbWV9KSBhdmFpbGFibGUgaGFpLmAsCiAgICAgICAgZGV0YWlsOiAnVXBkYXRlIE5vdyBwYXIgY2xpY2sga2FybmUgcGFyIG5heWEgaW5zdGFsbGVyIGRvd25sb2FkIGhva2FyIGFwcCBhcG5lIGFhcCB1cGRhdGUgaG8gamF5ZWdhLicKICAgICAgfSk7CgogICAgICBpZiAocmVzcG9uc2UgPT09IDApIHsKICAgICAgICBjb25zdCBkZXN0UGF0aCA9IHBhdGguam9pbihvcy50bXBkaXIoKSwgJ01haGFBaVByb1N0dWRpby1TZXR1cC5leGUnKTsKICAgICAgICBjb25zdCBkbCA9IGF3YWl0IGZldGNoKGAke3JlbW90ZS5leGVVcmx9P3Q9JHtEYXRlLm5vdygpfWApOwogICAgICAgIGlmICghZGwub2spIHRocm93IG5ldyBFcnJvcignRG93bmxvYWQgZmFpbGVkJyk7CiAgICAgICAgY29uc3QgYnVmZmVyID0gQnVmZmVyLmZyb20oYXdhaXQgZGwuYXJyYXlCdWZmZXIoKSk7CiAgICAgICAgZnMud3JpdGVGaWxlU3luYyhkZXN0UGF0aCwgYnVmZmVyKTsKCiAgICAgICAgc3Bhd24oZGVzdFBhdGgsIFtdLCB7IGRldGFjaGVkOiB0cnVlLCBzdGRpbzogJ2lnbm9yZScgfSkudW5yZWYoKTsKICAgICAgICBhcHAucXVpdCgpOwogICAgICB9CiAgICB9CiAgfSBjYXRjaCB7CiAgICAvLyBPZmZsaW5lIG9yIG5ldHdvcmsgZXJyb3I6IGlnbm9yZSBhbmQga2VlcCBydW5uaW5nIGFwcAogIH0KfQoKZnVuY3Rpb24gY3JlYXRlV2luZG93KCkgewogIGNvbnN0IHdpbiA9IG5ldyBCcm93c2VyV2luZG93KHsKICAgIHdpZHRoOiAxMjgwLAogICAgaGVpZ2h0OiA4MjAsCiAgICBtaW5XaWR0aDogOTYwLAogICAgbWluSGVpZ2h0OiA2NDAsCiAgICB0aXRsZTogJ01haGEgQUkgU1RVRElPJywKICAgIGJhY2tncm91bmRDb2xvcjogJyMwNzA4MGQnLAogICAgYXV0b0hpZGVNZW51QmFyOiB0cnVlLAogICAgaWNvbjogcGF0aC5qb2luKF9fZGlybmFtZSwgJy4uJywgJ2ljb24tNTEyLnBuZycpLAogICAgd2ViUHJlZmVyZW5jZXM6IHsKICAgICAgY29udGV4dElzb2xhdGlvbjogdHJ1ZSwKICAgICAgbm9kZUludGVncmF0aW9uOiBmYWxzZSwKICAgICAgc2FuZGJveDogdHJ1ZQogICAgfQogIH0pOwoKICB3aW4ubG9hZFVSTChMSVZFX1VSTCkuY2F0Y2goKCkgPT4gewogICAgd2luLmxvYWRGaWxlKHBhdGguam9pbihfX2Rpcm5hbWUsICcuLicsICdpbmRleC5odG1sJykpOwogIH0pOwoKICB3aW4ud2ViQ29udGVudHMub24oJ2RpZC1mYWlsLWxvYWQnLCAoX2V2ZW50LCBlcnJvckNvZGUpID0+IHsKICAgIGlmIChlcnJvckNvZGUgIT09IC0zKSB7CiAgICAgIHdpbi5sb2FkRmlsZShwYXRoLmpvaW4oX19kaXJuYW1lLCAnLi4nLCAnaW5kZXguaHRtbCcpKTsKICAgIH0KICB9KTsKCiAgd2luLndlYkNvbnRlbnRzLm9uY2UoJ2RpZC1maW5pc2gtbG9hZCcsICgpID0+IHsKICAgIGNoZWNrRm9yV2luZG93c1VwZGF0ZSh3aW4pOwogIH0pOwoKICB3aW4ud2ViQ29udGVudHMuc2V0V2luZG93T3BlbkhhbmRsZXIoKHsgdXJsIH0pID0+IHsKICAgIGlmICgKICAgICAgdXJsLnN0YXJ0c1dpdGgoTElWRV9VUkwpIHx8CiAgICAgIHVybC5pbmNsdWRlcygnZmlyZWJhc2VhcHAuY29tJykgfHwKICAgICAgdXJsLmluY2x1ZGVzKCdhY2NvdW50cy5nb29nbGUuY29tJykKICAgICkgewogICAgICByZXR1cm4geyBhY3Rpb246ICdhbGxvdycgfTsKICAgIH0KICAgIHNoZWxsLm9wZW5FeHRlcm5hbCh1cmwpOwogICAgcmV0dXJuIHsgYWN0aW9uOiAnZGVueScgfTsKICB9KTsKfQoKYXBwLndoZW5SZWFkeSgpLnRoZW4oKCkgPT4gewogIGNyZWF0ZVdpbmRvdygpOwoKICBhcHAub24oJ2FjdGl2YXRlJywgKCkgPT4gewogICAgaWYgKEJyb3dzZXJXaW5kb3cuZ2V0QWxsV2luZG93cygpLmxlbmd0aCA9PT0gMCkgewogICAgICBjcmVhdGVXaW5kb3coKTsKICAgIH0KICB9KTsKfSk7CgphcHAub24oJ3dpbmRvdy1hbGwtY2xvc2VkJywgKCkgPT4gewogIGlmIChwcm9jZXNzLnBsYXRmb3JtICE9PSAnZGFyd2luJykgewogICAgYXBwLnF1aXQoKTsKICB9Cn0pOwo="
+          EB_YML_B64: "YXBwSWQ6IGNvbS5tYWhhYWlwcm9zdHVkaW8uZGVza3RvcApwcm9kdWN0TmFtZTogTWFoYSBBSSBTVFVESU8KZGlyZWN0b3JpZXM6CiAgb3V0cHV0OiBkaXN0CmZpbGVzOgogIC0gZWxlY3Ryb24vKiovKgogIC0gaW5kZXguaHRtbAogIC0gbWFuaWZlc3QuanNvbgogIC0gc3cuanMKICAtIGljb24tMTkyLnBuZwogIC0gaWNvbi01MTIucG5nCiAgLSBwYWNrYWdlLmpzb24Kd2luOgogIGljb246IGljb24tNTEyLnBuZwogIHRhcmdldDoKICAgIC0gdGFyZ2V0OiBuc2lzCiAgICAgIGFyY2g6CiAgICAgICAgLSB4NjQKICAgIC0gdGFyZ2V0OiBwb3J0YWJsZQogICAgICBhcmNoOgogICAgICAgIC0geDY0Cm5zaXM6CiAgb25lQ2xpY2s6IHRydWUKICBwZXJNYWNoaW5lOiBmYWxzZQogIHJ1bkFmdGVyRmluaXNoOiB0cnVlCiAgY3JlYXRlRGVza3RvcFNob3J0Y3V0OiB0cnVlCiAgY3JlYXRlU3RhcnRNZW51U2hvcnRjdXQ6IHRydWUKICBzaG9ydGN1dE5hbWU6IE1haGEgQUkgU1RVRElPCiAgYXJ0aWZhY3ROYW1lOiBNYWhhQWlQcm9TdHVkaW8tU2V0dXAuZXhlCnBvcnRhYmxlOgogIGFydGlmYWN0TmFtZTogTWFoYUFpUHJvU3R1ZGlvLVBvcnRhYmxlLmV4ZQo="
         run: |
+          New-Item -ItemType Directory -Force -Path electron | Out-Null
+          if (-not (Test-Path "electron/main.cjs")) {
+            [IO.File]::WriteAllBytes("electron/main.cjs", [Convert]::FromBase64String($env:MAIN_CJS_B64))
+          }
+          if (-not (Test-Path "electron-builder.yml")) {
+            [IO.File]::WriteAllBytes("electron-builder.yml", [Convert]::FromBase64String($env:EB_YML_B64))
+          }
+
           npm install --save-dev electron@^33 electron-builder@^25
-          node -e "const fs=require('fs'); const p=JSON.parse(fs.readFileSync('package.json','utf8')); p.main='electron/main.cjs'; p.author='Maha AI STUDIO'; fs.writeFileSync('package.json', JSON.stringify(p, null, 2));"
+
+          node -e "const fs=require('fs'); const p=JSON.parse(fs.readFileSync('package.json','utf8')); const base=(p.version||'3.1.0').split('.').slice(0,2).join('.'); const fullVer=base+'.'+process.env.RUN_NUM; p.version=fullVer; p.main='electron/main.cjs'; p.author='Maha AI STUDIO'; fs.writeFileSync('package.json', JSON.stringify(p, null, 2)); fs.writeFileSync('electron/build-info.json', JSON.stringify({versionCode: Number(process.env.RUN_NUM), versionName: fullVer}, null, 2));"
+
           npx electron-builder --win --config electron-builder.yml
 
-      - name: Upload Windows EXE Artifacts
+      - name: Upload Fixed-Name Windows EXE Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: MahaAiProStudio-Windows-EXE
-          path: dist/*.exe
+          name: MahaAiProStudio-EXE
+          path: |
+            dist/MahaAiProStudio-Setup.exe
+            dist/MahaAiProStudio-Portable.exe
           retention-days: 30
+
+  publish-latest-release:
+    name: Publish Latest Release & version.json
+    needs: [build-signed-apk, build-windows-exe]
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Download Built APK & EXE
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate version.json for Auto-Update
+        run: |
+          BASE_VER=$(node -p "(require('./package.json').version || '3.1.0').split('.').slice(0,2).join('.')")
+          FULL_VER="${BASE_VER}.${{ github.run_number }}"
+          node -e "const fs=require('fs'); fs.writeFileSync('release-assets/version.json', JSON.stringify({versionCode: ${{ github.run_number }}, versionName: '$FULL_VER', apkUrl: 'https://github.com/${{ github.repository }}/releases/download/latest/MahaAiProStudio.apk', exeUrl: 'https://github.com/${{ github.repository }}/releases/download/latest/MahaAiProStudio-Setup.exe', portableUrl: 'https://github.com/${{ github.repository }}/releases/download/latest/MahaAiProStudio-Portable.exe'}, null, 2));"
+          cat release-assets/version.json
+
+      - name: Update Permanent 'latest' GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if ! gh release view latest >/dev/null 2>&1; then
+            gh release create latest \
+              --title "Maha AI STUDIO (Latest)" \
+              --notes "Auto-built Signed Android APK and Windows EXE with fixed filenames."
+          fi
+          gh release upload latest \
+            release-assets/MahaAiProStudio.apk \
+            release-assets/MahaAiProStudio-Setup.exe \
+            release-assets/MahaAiProStudio-Portable.exe \
+            release-assets/version.json \
+            --clobber
