@@ -50,6 +50,7 @@ jobs:
           [ -f studio-pro-theme.css ] && cp studio-pro-theme.css www/ || true
           [ -f privacy.html ] && cp privacy.html www/ || true
           [ -f maha-pro-upgrades.js ] && cp maha-pro-upgrades.js www/ || true
+          [ -f maha-flagship-v6.js ] && cp maha-flagship-v6.js www/ || true
           [ -d assets ] && cp -r assets www/ || true
           [ -f icon-192.png ] && cp icon-192.png www/ || true
           [ -f icon-512.png ] && cp icon-512.png www/ && cp icon-512.png assets/icon.png && cp icon-512.png assets/splash.png || true
