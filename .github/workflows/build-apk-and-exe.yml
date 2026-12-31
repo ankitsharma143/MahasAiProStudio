@@ -280,6 +280,3 @@ jobs:
             release-assets/MahaAiProStudio-Portable.exe \
             release-assets/version.json \
             --clobber
-Always Fresh ZIP Extract: Agar repo mein purani files pehle se hain, tab bhi naya MahasAiProStudio-APK-EXE-Setup.zip upload karte hi workflow automatically overwrite karke latest build bana dega.
-
-Ab aage se har future update mein sirf MahasAiProStudio-APK-EXE-Setup.zip upload karna kaafi hoga!
