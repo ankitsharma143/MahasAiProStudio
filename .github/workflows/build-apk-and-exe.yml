@@ -30,7 +30,7 @@ jobs:
 
       - name: Locate or Extract Setup Files
         run: |
-          if [ ! -f "capacitor.config.json" ] && [ -f "MahasAiProStudio-APK-EXE-Setup.zip" ]; then
+          if [ -f "MahasAiProStudio-APK-EXE-Setup.zip" ]; then
             unzip -o MahasAiProStudio-APK-EXE-Setup.zip
           fi
           if [ ! -f "capacitor.config.json" ]; then
@@ -42,18 +42,18 @@ jobs:
           test -f "capacitor.config.json" || (echo "ERROR: Upload MahasAiProStudio-APK-EXE-Setup.zip or extract its files to repo root." && exit 1)
 
       - name: Prepare Web Assets (www)
+        shell: bash
         run: |
-          mkdir -p www assets
-          cp index.html www/
-          [ -f manifest.json ] && cp manifest.json www/ || true
-          [ -f sw.js ] && cp sw.js www/ || true
-          [ -f studio-pro-theme.css ] && cp studio-pro-theme.css www/ || true
-          [ -f privacy.html ] && cp privacy.html www/ || true
-          [ -f maha-pro-upgrades.js ] && cp maha-pro-upgrades.js www/ || true
-          [ -f maha-flagship-v6.js ] && cp maha-flagship-v6.js www/ || true
+          rm -rf www && mkdir -p www assets
+          shopt -s nullglob
+          for f in *.html *.css *.js *.png *.jpg *.jpeg *.webp *.svg manifest.json; do
+            case "$f" in
+              PlayStore-*) continue ;;
+            esac
+            [ -f "$f" ] && cp "$f" www/ || true
+          done
           [ -d assets ] && cp -r assets www/ || true
-          [ -f icon-192.png ] && cp icon-192.png www/ || true
-          [ -f icon-512.png ] && cp icon-512.png www/ && cp icon-512.png assets/icon.png && cp icon-512.png assets/splash.png || true
+          [ -f icon-512.png ] && cp icon-512.png assets/icon.png && cp icon-512.png assets/splash.png || true
 
       - name: Install Capacitor & Generate Android Project
         run: |
@@ -76,8 +76,7 @@ jobs:
 
           JAVA_DIR="android/app/src/main/java/com/mahaaiprostudio/app"
           mkdir -p "$JAVA_DIR"
-          cp android-overrides/MainActivity.java "$JAVA_DIR/MainActivity.java"
-          cp android-overrides/AppUpdater.java "$JAVA_DIR/AppUpdater.java"
+          cp android-overrides/*.java "$JAVA_DIR/"
 
           node -e '
             const fs = require("fs");
@@ -281,3 +280,12 @@ jobs:
             release-assets/MahaAiProStudio-Portable.exe \
             release-assets/version.json \
             --clobber
+
+MahasAiProStudio-APK-EXE-Setup
+ ZIP 
+Kya Permanent Fix Hua
+Wildcard Auto-Copy (*.html, *.css, *.js, *.png, assets/, android-overrides/*.java): Future mein koi bhi nayi JS/CSS/HTML/Java file ya image add hogi, Android (.aab/.apk) aur Windows (.exe) dono builds use automatically pick kar lenge.
+
+Always Fresh ZIP Extract: Agar repo mein purani files pehle se hain, tab bhi naya MahasAiProStudio-APK-EXE-Setup.zip upload karte hi workflow automatically overwrite karke latest build bana dega.
+
+Ab aage se har future update mein sirf MahasAiProStudio-APK-EXE-Setup.zip upload karna kaafi hoga!
