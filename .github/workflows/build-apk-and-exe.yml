@@ -280,12 +280,6 @@ jobs:
             release-assets/MahaAiProStudio-Portable.exe \
             release-assets/version.json \
             --clobber
-
-MahasAiProStudio-APK-EXE-Setup
- ZIP 
-Kya Permanent Fix Hua
-Wildcard Auto-Copy (*.html, *.css, *.js, *.png, assets/, android-overrides/*.java): Future mein koi bhi nayi JS/CSS/HTML/Java file ya image add hogi, Android (.aab/.apk) aur Windows (.exe) dono builds use automatically pick kar lenge.
-
 Always Fresh ZIP Extract: Agar repo mein purani files pehle se hain, tab bhi naya MahasAiProStudio-APK-EXE-Setup.zip upload karte hi workflow automatically overwrite karke latest build bana dega.
 
 Ab aage se har future update mein sirf MahasAiProStudio-APK-EXE-Setup.zip upload karna kaafi hoga!
