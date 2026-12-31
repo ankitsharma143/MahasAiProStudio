@@ -28,11 +28,18 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Ensure capacitor.config.json Exists
+      - name: Locate or Extract Setup Files
         run: |
-          if [ ! -f "capacitor.config.json" ]; then
-            echo "H4sIANK+NGsC/4WQMU/DMBCF9/yKKGwIpZlA6oZIhwxth8KEGC7x1bVwfJbtNJWq/nfOcQoICXWxdPe987175yzPC7C2EcUyLzrqyx4OAMo68mEQikqGxcOs2kCPUbdmTf7c5LvXt7rZJjxiWysX6TiOqdVC9ykdDUa8kKaJ3VWP1VPVJe7RHTG2z1xxPTgdNYcQrF8uFn+dsLZD/W2IBzqN4AKeAo/tQXuc+6A1jRs4KglBkWH6PgFGNz9lzf0/XUkkeaNVvuSkfpO9ctiCZ2YnNJEPfi8pOiMcKfFz6WRwrU7IyZiAJh4Q3HD1fyO4lPY86WtsBymVkSsDrUZxzSJuzy7ZF9sZOwjiAQAA" | base64 -d | gunzip > capacitor.config.json
+          if [ ! -f "capacitor.config.json" ] && [ -f "MahasAiProStudio-APK-EXE-Setup.zip" ]; then
+            unzip -o MahasAiProStudio-APK-EXE-Setup.zip
           fi
+          if [ ! -f "capacitor.config.json" ]; then
+            FOUND_DIR=$(find . -maxdepth 3 -name "capacitor.config.json" -printf "%h\n" | head -n 1)
+            if [ -n "$FOUND_DIR" ] && [ "$FOUND_DIR" != "." ]; then
+              cp -r "$FOUND_DIR"/* .
+            fi
+          fi
+          test -f "capacitor.config.json" || (echo "ERROR: Upload MahasAiProStudio-APK-EXE-Setup.zip or extract its files to repo root." && exit 1)
 
       - name: Prepare Web Assets (www)
         run: |
@@ -41,6 +48,8 @@ jobs:
           [ -f manifest.json ] && cp manifest.json www/ || true
           [ -f sw.js ] && cp sw.js www/ || true
           [ -f studio-pro-theme.css ] && cp studio-pro-theme.css www/ || true
+          [ -f privacy.html ] && cp privacy.html www/ || true
+          [ -f maha-pro-upgrades.js ] && cp maha-pro-upgrades.js www/ || true
           [ -f icon-192.png ] && cp icon-192.png www/ || true
           [ -f icon-512.png ] && cp icon-512.png www/ && cp icon-512.png assets/icon.png && cp icon-512.png assets/splash.png || true
 
@@ -55,19 +64,7 @@ jobs:
             npx @capacitor/assets generate --android --iconBackgroundColor '#06070c' --splashBackgroundColor '#06070c' || true
           fi
 
-      - name: Write MainActivity.java (Camera, Mic, Gallery Bridge & Pro UI)
-        run: |
-          JAVA_DIR="android/app/src/main/java/com/mahaaiprostudio/app"
-          mkdir -p "$JAVA_DIR"
-          echo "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" | base64 -d | gunzip > "$JAVA_DIR/MainActivity.java"
-
-      - name: Write AppUpdater.java
-        run: |
-          JAVA_DIR="android/app/src/main/java/com/mahaaiprostudio/app"
-          mkdir -p "$JAVA_DIR"
-          echo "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" | base64 -d | gunzip > "$JAVA_DIR/AppUpdater.java"
-
-      - name: Configure Play Store SDK 35, Permissions & Version
+      - name: Configure Play Store SDK 35, Camera/Mic/Gallery Bridge & Version
         run: |
           if [ -f "android/variables.gradle" ]; then
             sed -i 's/compileSdkVersion = [0-9]*/compileSdkVersion = 35/' android/variables.gradle
@@ -75,12 +72,18 @@ jobs:
             sed -i 's/minSdkVersion = [0-9]*/minSdkVersion = 24/' android/variables.gradle
           fi
 
+          JAVA_DIR="android/app/src/main/java/com/mahaaiprostudio/app"
+          mkdir -p "$JAVA_DIR"
+          cp android-overrides/MainActivity.java "$JAVA_DIR/MainActivity.java"
+          cp android-overrides/AppUpdater.java "$JAVA_DIR/AppUpdater.java"
+
           node -e '
             const fs = require("fs");
             const mf = "android/app/src/main/AndroidManifest.xml";
             let m = fs.readFileSync(mf, "utf8");
             const perms = [
               "    <uses-permission android:name=\"android.permission.CAMERA\" />",
+              "    <uses-permission android:name=\"android.permission.VIBRATE\" />",
               "    <uses-permission android:name=\"android.permission.RECORD_AUDIO\" />",
               "    <uses-permission android:name=\"android.permission.MODIFY_AUDIO_SETTINGS\" />",
               "    <uses-permission android:name=\"android.permission.READ_MEDIA_IMAGES\" />",
@@ -121,13 +124,12 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "Using repository GitHub Secrets keystore..."
             echo "$KEYSTORE_BASE64" | base64 -d > release.keystore
             echo "KS_PASS=$KEYSTORE_PASSWORD" >> $GITHUB_ENV
             echo "KS_ALIAS=$KEY_ALIAS" >> $GITHUB_ENV
             echo "KS_KEY_PASS=${KEY_PASSWORD:-$KEYSTORE_PASSWORD}" >> $GITHUB_ENV
           else
-            echo "::warning::KEYSTORE_BASE64 secret not set. Generating a temporary self-signed release keystore."
+            echo "::warning::KEYSTORE_BASE64 secret not set. Generating a temporary release keystore."
             keytool -genkeypair -v \
               -keystore release.keystore \
               -storetype PKCS12 \
@@ -181,20 +183,15 @@ jobs:
           cd ..
 
           BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
-          UNSIGNED_APK="android/app/build/outputs/apk/release/app-release-unsigned.apk"
-          ALIGNED_APK="MahaAiProStudio-aligned.apk"
-          SIGNED_APK="MahaAiProStudio.apk"
-
-          "$BUILD_TOOLS/zipalign" -v -p 4 "$UNSIGNED_APK" "$ALIGNED_APK"
+          "$BUILD_TOOLS/zipalign" -v -p 4 android/app/build/outputs/apk/release/app-release-unsigned.apk MahaAiProStudio-aligned.apk
           "$BUILD_TOOLS/apksigner" sign \
             --ks release.keystore \
             --ks-key-alias "$KS_ALIAS" \
             --ks-pass "pass:$KS_PASS" \
             --key-pass "pass:$KS_KEY_PASS" \
-            --out "$SIGNED_APK" \
-            "$ALIGNED_APK"
-
-          "$BUILD_TOOLS/apksigner" verify --verbose "$SIGNED_APK"
+            --out MahaAiProStudio.apk \
+            MahaAiProStudio-aligned.apk
+          "$BUILD_TOOLS/apksigner" verify --verbose MahaAiProStudio.apk
 
       - name: Upload Android AAB & APK Artifacts
         uses: actions/upload-artifact@v4
@@ -206,7 +203,7 @@ jobs:
           retention-days: 30
 
   build-windows-exe:
-    name: Windows EXE (Fixed Filenames + Camera + Pro UI)
+    name: Windows EXE (Installer + Portable)
     runs-on: windows-latest
 
     steps:
@@ -218,25 +215,24 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Write Electron Files
-        shell: pwsh
-        env:
-          MAIN_CJS_GZ: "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"
-          EB_YML_GZ: "H4sIANK+NGsC/4WRTU7DMBBG9zmF15WaqgiQ8K6iQuqiUClwgMGeNEMT27LHao+P7QQKBcHOfvM+/8yAcxsthbJDPUAHQM7bwFGTrTWGA1tXJaKj4kcYUIptksRqI5rnl/XmqdLkUbH1hEFWQtjILrIUmgJXLfUjnQvsk+WtWcxmi1khZDSe6o6HvmwHMNRi4PotWFNIOKb1qCpr5su7q9qZ/RncLM/AgTrAHsfwkUy+NEvyUmXwe+RczrFpJ0ygUJAQ4FUnp3VWTrfXF7KznuG1xz8C+bzSDYP3PamDFOxjDjj0W1AdmdTIFvqQmY9m1TL6BzIUuk9VeQTG9TiCpkuXqtzYb9UmvYm3aOKPepjArzPLj2Zq4etIV7TztilznzfI0dV4wurjr/LfzG4yS+wdlzLhCFQCAAA="
-        run: |
-          New-Item -ItemType Directory -Force -Path electron | Out-Null
-          node -e "const fs=require('fs'), zlib=require('zlib'); fs.writeFileSync('electron/main.cjs', zlib.gunzipSync(Buffer.from(process.env.MAIN_CJS_GZ, 'base64'))); if (!fs.existsSync('electron-builder.yml')) fs.writeFileSync('electron-builder.yml', zlib.gunzipSync(Buffer.from(process.env.EB_YML_GZ, 'base64')));"
-
-      - name: Build Windows EXE
+      - name: Locate or Extract Setup Files & Build Windows EXE
         shell: pwsh
         env:
           RUN_NUM: ${{ github.run_number }}
         run: |
+          if (-not (Test-Path "electron-builder.yml") -and (Test-Path "MahasAiProStudio-APK-EXE-Setup.zip")) {
+            Expand-Archive -Path "MahasAiProStudio-APK-EXE-Setup.zip" -DestinationPath "." -Force
+          }
+          if (-not (Test-Path "electron-builder.yml")) {
+            $found = Get-ChildItem -Recurse -Depth 3 -Filter "electron-builder.yml" | Select-Object -First 1
+            if ($found) { Copy-Item -Path (Join-Path $found.DirectoryName "*") -Destination "." -Recurse -Force }
+          }
+
           npm install --save-dev electron@^33 electron-builder@^25
           node -e "const fs=require('fs'); const p=JSON.parse(fs.readFileSync('package.json','utf8')); const base=(p.version||'3.1.0').split('.').slice(0,2).join('.'); const fullVer=base+'.'+process.env.RUN_NUM; p.version=fullVer; p.main='electron/main.cjs'; p.author='Maha AI STUDIO'; fs.writeFileSync('package.json', JSON.stringify(p, null, 2)); fs.writeFileSync('electron/build-info.json', JSON.stringify({versionCode: Number(process.env.RUN_NUM), versionName: fullVer}, null, 2));"
           npx electron-builder --win --config electron-builder.yml --publish never
 
-      - name: Upload Fixed-Name Windows EXE Artifacts
+      - name: Upload Windows EXE Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: MahaAiProStudio-EXE
